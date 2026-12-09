@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Photos</title>
+<style>
+/* VOICE: jeu d'arcade vif, mais déguisé en appli Photos
+   IDEA: un plateau de blocs façon Block Blast, et une fausse galerie pour le cacher
+   PICTURE: le plateau 8×8 lui-même, blocs biseautés colorés
+   COLOUR and TYPE: bleu nuit profond, blocs saturés ; police système type iOS
+   LAYOUT: une colonne : titre, scores, plateau, 3 pièces */
+:root{color-scheme:dark;--bg:#16204a;--board:#0f1736;--empty:#1f2b5e;--ink:#fff}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:radial-gradient(120% 80% at 50% 0%,#2a3a86,var(--bg) 60%);color:var(--ink);
+ font:16px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",Roboto,sans-serif;
+ overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;overscroll-behavior:none}
+#game{max-width:460px;margin:0 auto;padding:max(12px,env(safe-area-inset-top)) 14px 14px;display:flex;flex-direction:column;gap:12px;height:100%}
+header{display:flex;align-items:center;justify-content:space-between}
+h1{margin:0;font-size:32px;font-weight:800;letter-spacing:-.5px}
+.btn{font:inherit;font-weight:600;border:0;border-radius:22px;padding:10px 18px;min-height:44px;cursor:pointer;background:rgba(255,255,255,.14);color:#fff}
+.scores{display:flex;gap:10px}
+.scores div{flex:1;background:rgba(0,0,0,.22);border-radius:14px;padding:8px 12px;display:flex;flex-direction:column}
+.scores b{font-size:28px;line-height:1.1}
+.scores small{opacity:.7;font-size:13px}
+#wrap{position:relative}
+#board{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:3px;padding:6px;background:var(--board);border-radius:16px;aspect-ratio:1;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+.cell{position:relative;border-radius:5px;background:var(--empty)}
+.f,.pv{background:var(--c);box-shadow:inset 0 3px 0 rgba(255,255,255,.38),inset 0 -4px 0 rgba(0,0,0,.25),inset 3px 0 0 rgba(255,255,255,.12)}
+.pv{opacity:.5}
+.hl{filter:brightness(1.35);outline:2px solid rgba(255,255,255,.7);outline-offset:-2px}
+.pop::after{content:"";position:absolute;inset:0;border-radius:5px;background:var(--pc);animation:pop .4s ease-out forwards}
+@keyframes pop{0%{transform:scale(1);opacity:1;filter:brightness(1.6)}100%{transform:scale(.2) rotate(25deg);opacity:0}}
+#toast{position:absolute;left:50%;top:45%;transform:translate(-50%,-50%);font-size:34px;font-weight:900;pointer-events:none;opacity:0;text-shadow:0 3px 0 rgba(0,0,0,.35);white-space:nowrap}
+#toast.on{animation:toast 1s ease-out}
+@keyframes toast{0%{opacity:0;transform:translate(-50%,-30%) scale(.7)}20%{opacity:1;transform:translate(-50%,-50%) scale(1.1)}100%{opacity:0;transform:translate(-50%,-110%) scale(1)}}
+#tray{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;flex:1;min-height:120px;max-height:190px}
+.slot{display:flex;align-items:center;justify-content:center;border-radius:14px;background:rgba(0,0,0,.12)}
+.piece{position:relative;cursor:grab}
+.piece.dim{opacity:.35}
+.piece .f,#ghost .f{position:absolute;border-radius:4px}
+#ghost{position:fixed;left:0;top:0;pointer-events:none;z-index:9;filter:drop-shadow(0 8px 10px rgba(0,0,0,.45))}
+#over{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:rgba(10,15,40,.82);border-radius:16px;text-align:center}
+#over[hidden],#gallery[hidden],#game[hidden]{display:none}
+#over h2{margin:0;font-size:32px}
+#over .btn{background:#3ec46d;font-size:18px;padding:12px 28px}
+/* Fausse appli Photos */
+#gallery{position:fixed;inset:0;background:#fff;color:#000;overflow-y:auto;touch-action:pan-y;z-index:20;padding-top:env(safe-area-inset-top)}
+@media(prefers-color-scheme:dark){#gallery{background:#000;color:#fff}}
+#gallery .top{display:flex;justify-content:space-between;align-items:flex-end;padding:14px 16px 8px}
+#gallery h2{margin:0;font-size:34px;font-weight:800;cursor:pointer}
+#gallery .sel{color:#0a84ff;font-weight:600;font-size:17px;padding-bottom:6px}
+#gallery .sub{padding:0 16px 10px;opacity:.6;font-size:15px}
+#pics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px}
+#pics div{aspect-ratio:1}
+#gallery .tabs{position:sticky;bottom:0;display:flex;justify-content:space-around;padding:10px 0 max(10px,env(safe-area-inset-bottom));background:inherit;border-top:1px solid rgba(128,128,128,.3);font-size:12px;opacity:.95}
+#gallery .tabs span:first-child{color:#0a84ff;font-weight:600}
+@media(prefers-reduced-motion:reduce){.pop::after,#toast.on{animation:none}}
+</style>
+</head>
+<body>
+<div id="game">
+  <header><h1>Photos</h1><button class="btn" id="hide">Cacher</button></header>
+  <div class="scores"><div><b id="score">0</b><small>Score</small></div><div><b id="best">0</b><small>Record</small></div></div>
+  <div id="wrap">
+    <div id="board"></div>
+    <div id="toast"></div>
+    <div id="over" hidden><h2>Plus de place !</h2><p id="final"></p><button class="btn" id="again">Rejouer</button></div>
+  </div>
+  <div id="tray"><div class="slot"></div><div class="slot"></div><div class="slot"></div></div>
+</div>
+
+<div id="gallery" hidden>
+  <div class="top"><h2 id="back">Photos</h2><span class="sel">Sélectionner</span></div>
+  <div class="sub">Récents · 1 284 éléments</div>
+  <div id="pics"></div>
+  <div class="tabs"><span>Bibliothèque</span><span>Pour vous</span><span>Albums</span><span>Rechercher</span></div>
+</div>
+
+<script>
+{
+const N=8;
+const COLORS=['#ff5a5f','#ffb400','#3ec46d','#2f9bff','#9b5cff','#ff7ac6','#19d3c5','#ff8a2b'];
+const SHAPES=['1','11','1/1','111','1/1/1','1111','1/1/1/1','11111','1/1/1/1/1',
+ '11/11','11/11','111/111/111','111/111','11/11/11',
+ '10/11','01/11','11/10','11/01',
+ '100/111','001/111','111/100','111/001','10/10/11','01/01/11','11/10/10','11/01/01',
+ '111/010','010/111','10/11/10','01/11/01','110/011','011/110','10/11/01','01/11/10']
+ .map(s=>{const c=[];s.split('/').forEach((r,y)=>[...r].forEach((ch,x)=>{if(ch==='1')c.push([x,y])}));return c});
+
+const boardEl=document.getElementById('board'),trayEl=document.getElementById('tray'),slots=[...trayEl.children];
+const scoreEl=document.getElementById('score'),bestEl=document.getElementById('best'),toast=document.getElementById('toast');
+const overEl=document.getElementById('over');
+let grid,pieces,score,combo,best=0,drag=null,ghost=null,target=null;
+try{best=+localStorage.getItem('photos_best')||0}catch(e){}
+bestEl.textContent=best;
+
+const cells=[];
+for(let i=0;i<N*N;i++){const d=document.createElement('div');d.className='cell';boardEl.appendChild(d);cells.push(d)}
+
+const size=sh=>({w:Math.max(...sh.map(p=>p[0]))+1,h:Math.max(...sh.map(p=>p[1]))+1});
+const fits=(sh,r,c,g=grid)=>sh.every(([x,y])=>{const rr=r+y,cc=c+x;return rr>=0&&rr<N&&cc>=0&&cc<N&&g[rr*N+cc]<0});
+const canPlace=sh=>{for(let r=0;r<N;r++)for(let c=0;c<N;c++)if(fits(sh,r,c))return true;return false};
+const cellSize=()=>(boardEl.clientWidth-12-3*7)/8;
+
+function render(){
+  cells.forEach((el,i)=>{const v=grid[i];el.classList.toggle('f',v>=0);el.style.setProperty('--c',v>=0?COLORS[v]:'')});
+  scoreEl.textContent=score;
+}
+function newPiece(){return{sh:SHAPES[Math.floor(Math.random()*SHAPES.length)],col:Math.floor(Math.random()*COLORS.length)}}
+function refill(){
+  // essaie de donner au moins une pièce qui rentre
+  for(let t=0;t<20;t++){pieces=[newPiece(),newPiece(),newPiece()];if(pieces.some(p=>canPlace(p.sh)))break}
+}
+function drawPiece(p,cs,el){
+  const {w,h}=size(p.sh);el.style.width=w*cs+'px';el.style.height=h*cs+'px';
+  el.innerHTML=p.sh.map(([x,y])=>`<div class="f" style="--c:${COLORS[p.col]};left:${x*cs+1}px;top:${y*cs+1}px;width:${cs-2}px;height:${cs-2}px"></div>`).join('');
+}
+function renderTray(){
+  const cs=Math.min(cellSize()*.55,26);
+  slots.forEach((s,i)=>{s.innerHTML='';const p=pieces[i];if(!p)return;
+    const el=document.createElement('div');el.className='piece'+(canPlace(p.sh)?'':' dim');el.dataset.i=i;drawPiece(p,cs,el);s.appendChild(el)});
+}
+function clearPreview(){cells.forEach(c=>c.classList.remove('pv','hl'))}
+function fullLines(g){
+  const rows=[],cols=[];
+  for(let r=0;r<N;r++){let ok=true;for(let c=0;c<N;c++)if(g[r*N+c]<0){ok=false;break}if(ok)rows.push(r)}
+  for(let c=0;c<N;c++){let ok=true;for(let r=0;r<N;r++)if(g[r*N+c]<0){ok=false;break}if(ok)cols.push(c)}
+  const set=new Set();rows.forEach(r=>{for(let c=0;c<N;c++)set.add(r*N+c)});cols.forEach(c=>{for(let r=0;r<N;r++)set.add(r*N+c)});
+  return{n:rows.length+cols.length,set};
+}
+function showToast(t,col){toast.textContent=t;toast.style.color=col;toast.classList.remove('on');void toast.offsetWidth;toast.classList.add('on')}
+
+function place(p,r,c){
+  p.sh.forEach(([x,y])=>grid[(r+y)*N+c+x]=p.col);
+  score+=p.sh.length;
+  const {n,set}=fullLines(grid);
+  if(n){
+    combo++;
+    const pts=n*10*combo+(n>1?n*10:0);score+=pts;
+    const old=[...set].map(i=>[i,COLORS[grid[i]]]);
+    set.forEach(i=>grid[i]=-1);
+    render();
+    old.forEach(([i,col])=>{const el=cells[i];el.style.setProperty('--pc',col);el.classList.remove('pop');void el.offsetWidth;el.classList.add('pop');setTimeout(()=>el.classList.remove('pop'),420)});
+    showToast(combo>1?`Combo ×${combo} +${pts}`:(n>1?`Super ! +${pts}`:`+${pts}`),COLORS[p.col]);
+    if(grid.every(v=>v<0)){score+=300;showToast('Plateau vide ! +300','#ffd84a')}
+  }else{combo=0;render()}
+  if(score>best){best=score;bestEl.textContent=best;try{localStorage.setItem('photos_best',best)}catch(e){}}
+  scoreEl.textContent=score;
+}
+function checkOver(){
+  if(pieces.every(p=>!p||!canPlace(p.sh))){
+    document.getElementById('final').textContent=`Score : ${score}  ·  Record : ${best}`;
+    setTimeout(()=>overEl.hidden=false,500);
+  }
+}
+function start(){grid=new Array(N*N).fill(-1);score=0;combo=0;refill();overEl.hidden=true;render();renderTray()}
+
+// Glisser-déposer
+trayEl.addEventListener('pointerdown',e=>{
+  const el=e.target.closest('.piece');if(!el)return;
+  const i=+el.dataset.i,p=pieces[i];if(!p)return;
+  e.preventDefault();
+  drag={i,p};el.style.visibility='hidden';
+  ghost=document.createElement('div');ghost.id='ghost';drawPiece(p,cellSize()+3,ghost);document.body.appendChild(ghost);
+  move(e);
+});
+function move(e){
+  if(!drag)return;
+  const cs=cellSize()+3,{w,h}=size(drag.p.sh);
+  const gx=e.clientX-w*cs/2,gy=e.clientY-h*cs-Math.max(40,cs*1.2);
+  ghost.style.transform=`translate(${gx}px,${gy}px)`;
+  const rect=boardEl.getBoundingClientRect();
+  const c=Math.round((gx-rect.left-6)/cs),r=Math.round((gy-rect.top-6)/cs);
+  clearPreview();target=null;
+  if(fits(drag.p.sh,r,c)){
+    target=[r,c];
+    const g=grid.slice();
+    drag.p.sh.forEach(([x,y])=>{const k=(r+y)*N+c+x;g[k]=drag.p.col;cells[k].classList.add('pv');cells[k].style.setProperty('--c',COLORS[drag.p.col])});
+    fullLines(g).set.forEach(k=>cells[k].classList.add('hl'));
+  }
+}
+function up(){
+  if(!drag)return;
+  clearPreview();ghost.remove();ghost=null;
+  const {i,p}=drag;drag=null;
+  if(target){place(p,target[0],target[1]);pieces[i]=null;if(pieces.every(x=>!x))refill()}
+  else render();
+  target=null;renderTray();checkOver();
+}
+window.addEventListener('pointermove',move);
+window.addEventListener('pointerup',up);
+window.addEventListener('pointercancel',up);
+window.addEventListener('resize',()=>{if(!drag)renderTray()});
+document.getElementById('again').addEventListener('click',start);
+
+// Mode "caché" : fausse galerie photo
+const pics=document.getElementById('pics');
+const hues=[[200,30],[20,45],[340,280],[160,200],[45,15],[260,220],[190,120],[10,330],[90,150],[30,200]];
+pics.innerHTML=Array.from({length:48},(_,k)=>{const[a,b]=hues[(k*7)%hues.length];const ang=(k*53)%360;
+  return `<div style="background:linear-gradient(${ang}deg,hsl(${a} 60% ${45+(k%4)*8}%),hsl(${b} 55% ${30+(k%3)*12}%))"></div>`}).join('');
+document.getElementById('hide').addEventListener('click',()=>{document.getElementById('gallery').hidden=false});
+document.getElementById('back').addEventListener('click',()=>{document.getElementById('gallery').hidden=true;renderTray()});
+
+start();
+}
+</script>
+</body>
+</html>
